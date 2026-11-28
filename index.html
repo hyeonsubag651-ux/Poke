@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PKM 파일 뷰어</title>
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--tx:#1b2330;--mu:#667085;--ln:#dde2e8;--ac:#d6372f;--sh:#b8860b;--bar:#3b82a0}
+@media(prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b212b;--tx:#e8ecf2;--mu:#8e99a8;--ln:#2c3542;--ac:#ef5a50;--sh:#f2c14e;--bar:#5fb0cf}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 "Pretendard","Noto Sans KR",system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 14px 60px}
+h1{font-size:22px;margin:0 0 4px}
+#drop{border:2px dashed var(--ln);border-radius:12px;padding:28px 16px;text-align:center;color:var(--mu);cursor:pointer;margin:14px 0}
+#drop.on{border-color:var(--ac);color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:16px;margin-bottom:16px}
+.top{display:flex;gap:14px;align-items:center}
+.top img{width:96px;height:96px;image-rendering:pixelated;background:var(--bg);border-radius:10px}
+.top h2{margin:0;font-size:20px}
+.meta{color:var(--mu);font-size:13px;word-break:break-all}
+.tag{display:inline-block;padding:1px 9px;border-radius:99px;background:var(--bg);border:1px solid var(--ln);font-size:12px;margin:2px 4px 2px 0}
+.shiny{border-color:var(--sh);color:var(--sh);font-weight:700}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:12px 0}
+dt{color:var(--mu)}dd{margin:0}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+th,td{padding:4px 6px;text-align:right;border-bottom:1px solid var(--ln)}
+th:first-child,td:first-child{text-align:left}
+.bar{height:8px;border-radius:4px;background:var(--bar);min-width:2px}
+.wrap{overflow-x:auto}
+pre{margin:0;font:12px/1.5 ui-monospace,Consolas,monospace;overflow-x:auto}
+summary{cursor:pointer;color:var(--mu);margin-top:10px}
+.err{color:var(--ac)}
+#adm{position:fixed;inset:0;z-index:9;background:var(--bg);overflow:auto;padding:16px 14px 60px}
+#adm[hidden]{display:none}
+.ah{display:flex;justify-content:space-between;align-items:center;max-width:860px;margin:0 auto 12px}
+#al{max-width:860px;margin:0 auto}
+.ai{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:9px 12px;margin-bottom:8px;animation:drip .35s both}
+.ai span:first-child{flex:1 1 200px;word-break:break-all}
+.vw{max-width:860px;margin:0 auto 8px}
+button{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:4px 12px;cursor:pointer}
+@keyframes drip{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.ai{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>PKM 파일 뷰어</h1>
+<div class="meta">pk1 ~ pk9 파일을 올리면 정보·이로치 여부·종족값·헥스 코드를 보여줍니다. (복호화된 .pk 파일 기준, 종족/기술 이름은 PokeAPI 사용)</div>
+<div id="drop">여기에 파일을 끌어놓거나 눌러서 선택<input id="fi" type="file" multiple accept=".pk1,.pk2,.pk3,.pk4,.pk5,.pk6,.pk7,.pk8,.pk9" hidden></div>
+<div class="meta">※ 올린 파일은 이 브라우저(IndexedDB)에 자동 저장되며, 24시간이 지나면 자동 삭제됩니다.</div>
+<div id="out"></div>
+<div id="adm" hidden></div>
+</main>
+<script>
+const SN=["HP","공격","방어","특공","특방","스피드"];
+const NAT="노력 외로움 용감 고집 개구쟁이 대담 온순 무사태평 장난꾸러기 촐랑 겁쟁이 성급 성실 명랑 천진난만 조심 의젓 냉정 수줍음 덜렁 차분 얌전 건방 신중 변덕".split(" ");
+// 1세대 내부 번호 -> 전국도감 번호
+const G1=[0,112,115,32,35,21,100,34,80,2,103,108,102,88,94,29,31,104,111,131,59,151,130,90,72,92,123,120,9,127,114,0,0,58,95,22,16,79,64,75,113,67,122,106,107,24,47,54,96,76,0,126,0,125,82,109,0,56,86,50,128,0,0,0,83,48,149,0,0,0,84,60,124,146,144,145,132,52,98,0,0,0,37,38,25,26,0,0,147,148,140,141,116,117,0,0,27,28,138,139,39,40,133,136,135,134,66,41,23,46,61,62,13,14,15,0,85,57,51,49,87,0,0,10,11,12,68,0,55,97,42,150,143,129,0,0,89,0,99,91,0,101,36,110,53,105,0,93,63,65,17,18,121,1,3,73,0,118,119,0,0,0,77,78,19,20,33,30,74,137,142,0,81,0,0,4,7,5,8,6,0,0,0,43,44,45,69,70,71];
+const EXP={
+ "medium":n=>n**3,"fast":n=>.8*n**3,"slow":n=>1.25*n**3,"medium-slow":n=>1.2*n**3-15*n*n+100*n-140,
+ "slow-then-very-fast":n=>n<=50?n**3*(100-n)/50:n<=68?n**3*(150-n)/100:n<=98?n**3*Math.floor((1911-10*n)/3)/500:n**3*(160-n)/100,
+ "fast-then-very-slow":n=>n<=15?n**3*(Math.floor((n+1)/3)+24)/50:n<=36?n**3*(n+14)/50:n**3*(Math.floor(n/2)+32)/50};
+const GT={1:31,2:63,4:127,6:191,7:225,8:254};
+const cache={};
+const api=p=>cache[p]??=fetch("https://pokeapi.co/api/v2/"+p).then(r=>{if(!r.ok)throw 0;return r.json()}).catch(()=>null);
+const ko=async p=>{const j=await api(p);return j?.names?.find(x=>x.language.name==="ko")?.name||j?.name||null};
+const hex=(n,l=2)=>n.toString(16).toUpperCase().padStart(l,"0");
+const rm=a=>[a[0],a[1],a[2],a[4],a[5],a[3]]; // 파일순서(HP,공,방,스,특공,특방)->표시순서
+
+function parse(buf,ext){
+  const v=new DataView(buf),b=new Uint8Array(buf),L=b.length;
+  const u16=o=>v.getUint16(o,true),u32=o=>v.getUint32(o,true),be=o=>v.getUint16(o),
+        u16s=(o,n)=>{let s="";for(let i=0;i<n;i++){const c=u16(o+i*2);if(!c)break;s+=String.fromCharCode(c)}return s};
+  const p={gen:+ext[2],ext};
+  const dvs=(x,y)=>{const a=x>>4,d=x&15,s=y>>4,c=y&15;return{a,d,s,c,iv:[((a&1)<<3)|((d&1)<<2)|((s&1)<<1)|(c&1),a,d,c,c,s]}};
+  if(p.gen===1){
+    if(L<33)throw"파일이 너무 작습니다 (최소 33바이트)";
+    const D=dvs(b[27],b[28]);
+    Object.assign(p,{species:G1[b[0]]||0,internal:b[0],level:L>=44?b[33]:b[3],moves:[8,9,10,11].map(i=>b[i]).filter(Boolean),
+      tid:be(12),exp:(b[14]<<16)|be(15),ev:[be(17),be(19),be(21),be(25),be(25),be(23)],iv:D.iv,dv:true,shiny:null,
+      stats:L>=44?[be(34),be(36),be(38),be(42),be(42),be(40)]:null});
+  }else if(p.gen===2){
+    const o=(b[0]<=6&&b[b[0]+1]===255)?b[0]+2:0;
+    if(L<o+32)throw"파일이 너무 작습니다";
+    const D=dvs(b[o+21],b[o+22]);
+    const sh=[2,3,6,7,10,11,14,15].includes(D.a)&&D.d===10&&D.s===10&&D.c===10;
+    Object.assign(p,{species:b[o],item:b[o+1],moves:[2,3,4,5].map(i=>b[o+i]).filter(Boolean),tid:be(o+6),exp:(b[o+8]<<16)|be(o+9),
+      ev:[be(o+11),be(o+13),be(o+15),be(o+19),be(o+19),be(o+17)],iv:D.iv,dv:true,friend:b[o+27],level:b[o+31],shiny:sh?1:0,
+      stats:L>=o+48?[be(o+36),be(o+38),be(o+40),be(o+44),be(o+46),be(o+42)]:null,off:o});
+  }else if(p.gen===3){
+    const pid=u32(0),iv=u32(0x48),sp=u16(0x20);
+    Object.assign(p,{pid,tid:u16(4),sid:u16(6),species:sp>=277?sp-25:sp,item:u16(0x22),exp:u32(0x24),friend:b[0x29],
+      moves:[0,1,2,3].map(i=>u16(0x2C+i*2)).filter(Boolean),ev:rm([0x38,0x39,0x3A,0x3B,0x3C,0x3D].map(i=>b[i])),
+      iv:rm([0,1,2,3,4,5].map(i=>(iv>>(i*5))&31)),nature:pid%25,egg:!!(iv>>>30&1),
+      level:L>=100?b[0x54]:null,stats:L>=100?rm([0x58,0x5A,0x5C,0x5E,0x60,0x62].map(u16)):null});
+  }else if(p.gen<=5){
+    const pid=u32(0),iv=u32(0x38);
+    Object.assign(p,{pid,species:u16(8),item:u16(0xA),tid:u16(0xC),sid:u16(0xE),exp:u32(0x10),friend:b[0x14],ability:b[0x15],
+      ev:rm([0,1,2,3,4,5].map(i=>b[0x18+i])),moves:[0,1,2,3].map(i=>u16(0x28+i*2)).filter(Boolean),
+      iv:rm([0,1,2,3,4,5].map(i=>(iv>>(i*5))&31)),egg:!!(iv>>>30&1),form:b[0x40]>>3,
+      gender:b[0x40]&4?2:(b[0x40]&2?1:0),nature:p.gen===5?b[0x41]:pid%25,
+      level:L>=236?b[0x8C]:null,stats:L>=236?rm([0x90,0x92,0x94,0x96,0x98,0x9A].map(u16)):null});
+    if(p.gen===5){p.nick=u16s(0x48,11);p.ot=u16s(0x68,8)}
+  }else{
+    const n=p.gen>=8,pid=u32(n?0x1C:0x18),iv=u32(n?0x8C:0x74),gf=b[n?0x22:0x1D],ps=L>=(n?344:260);
+    const so=n?[0x14C,0x14E,0x150,0x152,0x154,0x156]:[0xF2,0xF4,0xF6,0xF8,0xFA,0xFC];
+    Object.assign(p,{ec:u32(0),pid,species:u16(8),item:u16(0xA),tid:u16(0xC),sid:u16(0xE),exp:u32(0x10),
+      ability:n?u16(0x14):b[0x14],nature:b[n?0x20:0x1C],gender:(gf>>1)&3,form:n?u16(0x24):gf>>3,
+      ev:rm([0,1,2,3,4,5].map(i=>b[(n?0x26:0x1E)+i])),moves:[0,1,2,3].map(i=>u16((n?0x72:0x5A)+i*2)).filter(Boolean),
+      iv:rm([0,1,2,3,4,5].map(i=>(iv>>(i*5))&31)),egg:!!(iv>>>30&1),
+      nick:u16s(n?0x58:0x40,13),ot:u16s(n?(p.gen===8?0x110:0xF8):0xB0,13),
+      level:ps?b[n?0x148:0xEC]:null,stats:ps?rm(so.map(u16)):null,friend:null});
+  }
+  if(p.stats&&!p.stats.some(Boolean))p.stats=null;
+  if(p.pid!=null&&p.tid!=null&&p.gen>=3){
+    const x=p.tid^p.sid^(p.pid>>>16)^(p.pid&0xFFFF);
+    p.xor=x;p.shiny=x===0&&p.gen>=6?2:(x<(p.gen>=6?16:8)?1:0);
+  }
+  return p;
+}
+const calc=(p,base)=>{
+  if(p.dv||p.nature==null||p.level==null)return null;
+  const up=Math.floor(p.nature/5),dn=p.nature%5,m=i=>{const k=[1,2,5,3,4].indexOf(i);return k===up&&up!==dn?1.1:k===dn&&up!==dn?.9:1};
+  return base.map((B,i)=>{const t=Math.floor((2*B+p.iv[i]+(p.ev[i]>>2))*p.level/100);
+    return i===0?t+p.level+10:Math.floor((t+5)*m(i))})};
+const hexdump=b=>{let s="";for(let i=0;i<b.length;i+=16){const r=[...b.slice(i,i+16)];
+  s+=hex(i,4)+"  "+r.map(x=>hex(x)).join(" ").padEnd(47)+"  "+r.map(x=>x>31&&x<127?String.fromCharCode(x):".").join("")+"\n"}return s};
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+async function render(file,target=out){
+  const card=document.createElement("div");card.className="card";target.append(card);
+  const buf=await file.arrayBuffer(),ext=file.name.split(".").pop().toLowerCase();
+  let p;
+  try{if(!/^pk[1-9]$/.test(ext))throw"확장자가 pk1~pk9가 아닙니다";p=parse(buf,ext)}
+  catch(e){card.innerHTML=`<b>${esc(file.name)}</b><p class="err">${esc(e)}</p>`;return}
+  if(!p.species||p.species>1025){card.innerHTML=`<b>${esc(file.name)}</b><p class="err">종족 번호(${p.species})를 해석하지 못했습니다. 암호화된 파일(.ek*)이거나 지원하지 않는 형식일 수 있습니다.</p><details open><summary>헥스</summary><pre>${hexdump(new Uint8Array(buf))}</pre></details>`;return}
+  card.innerHTML=`<b>${esc(file.name)}</b><p class="meta">불러오는 중…</p>`;
+  const [sp,pk]=await Promise.all([api("pokemon-species/"+p.species),api("pokemon/"+p.species)]);
+  const name=sp?.names?.find(x=>x.language.name==="ko")?.name||pk?.name||"#"+p.species;
+  const types=pk?await Promise.all(pk.types.map(t=>ko("type/"+t.type.name))):[];
+  const bs=pk?["hp","attack","defense","special-attack","special-defense","speed"].map(k=>pk.stats.find(s=>s.stat.name===k).base_stat):null;
+  const mv=await Promise.all(p.moves.map(m=>ko("move/"+m)));
+  const item=p.item&&p.gen>=4?await ko("item/"+p.item):null;
+  const ab=p.ability&&p.gen>=4?await ko("ability/"+p.ability):null;
+  if(p.level==null&&sp&&p.exp!=null){const f=EXP[sp.growth_rate.name];let l=1;for(let n=1;n<=100;n++)if(f(n)<=p.exp)l=n;p.level=l;p.lvEst=true}
+  let gender=p.gender;
+  if(gender==null&&p.pid!=null&&sp)gender=sp.gender_rate<0?2:((p.pid&255)<(GT[sp.gender_rate]??0)?1:0);
+  const calcd=bs&&calc(p,bs);
+  const shiny=p.shiny==null?"해당 없음(1세대)":["일반","이로치 ★","이로치 ◆ (스퀘어)"][p.shiny];
+  const sid="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/"+(p.shiny?"shiny/":"")+p.species+".png";
+  const row=(l,arr,tot)=>`<tr><td>${l}</td>${arr.map(x=>`<td>${x??"–"}</td>`).join("")}${tot?`<td>${arr.reduce((a,c)=>a+(c||0),0)}</td>`:"<td></td>"}</tr>`;
+  card.innerHTML=`
+  <div class="top"><img src="${sid}" alt="${esc(name)}"><div>
+    <h2>${esc(name)} <span class="meta">#${p.species}${p.form?" (폼 "+p.form+")":""}</span></h2>
+    <div>${types.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}<span class="tag ${p.shiny?"shiny":""}">${shiny}</span>${p.egg?'<span class="tag">알</span>':""}</div>
+    <div class="meta">${esc(file.name)} · ${p.ext} (세대 ${p.gen}) · ${buf.byteLength}바이트</div></div></div>
+  <dl>
+    ${p.nick?`<dt>닉네임</dt><dd>${esc(p.nick)}</dd>`:""}${p.ot?`<dt>OT</dt><dd>${esc(p.ot)}</dd>`:""}
+    <dt>레벨</dt><dd>${p.level??"–"}${p.lvEst?" (경험치로 추정)":""} · 경험치 ${p.exp}</dd>
+    ${p.nature!=null?`<dt>성격</dt><dd>${NAT[p.nature]??p.nature}</dd>`:""}
+    ${ab?`<dt>특성</dt><dd>${esc(ab)}</dd>`:""}
+    ${gender!=null?`<dt>성별</dt><dd>${["수컷","암컷","무성"][gender]}</dd>`:""}
+    ${p.item?`<dt>지닌 물건</dt><dd>${item?esc(item):"ID "+p.item}</dd>`:""}
+    ${p.friend!=null?`<dt>친밀도</dt><dd>${p.friend}</dd>`:""}
+    <dt>TID / SID</dt><dd>${p.tid}${p.sid!=null?" / "+p.sid:""}</dd>
+    ${p.pid!=null?`<dt>PID</dt><dd>${hex(p.pid,8)}${p.xor!=null?" (이로치 XOR "+p.xor+")":""}</dd>`:""}
+    ${p.ec!=null?`<dt>암호화 상수</dt><dd>${hex(p.ec,8)}</dd>`:""}
+    <dt>기술</dt><dd>${mv.map((m,i)=>esc(m||"ID "+p.moves[i])).join(", ")||"–"}</dd>
+  </dl>
+  <div class="wrap"><table><tr><th></th>${SN.map(s=>`<th>${s}</th>`).join("")}<th>합계</th></tr>
+    ${bs?row("종족값",bs,1):""}${row(p.dv?"DV (개체치)":"개체치",p.iv)}${row(p.dv?"노력치(스탯 경험치)":"노력치",p.ev,!p.dv)}
+    ${p.stats?row("저장된 능력치",p.stats):""}${calcd?row("계산 능력치",calcd):""}</table></div>
+  ${bs?`<div>${bs.map((x,i)=>`<div style="display:flex;gap:8px;align-items:center"><span class="meta" style="width:56px">${SN[i]}</span><div class="bar" style="width:${x/255*100}%"></div><span class="meta">${x}</span></div>`).join("")}</div>`:`<p class="meta">PokeAPI에 연결되지 않아 이름·종족값은 표시하지 못했습니다.</p>`}
+  ${p.gen<=2?'<p class="meta">※ 1·2세대 종족값은 PokeAPI의 현행 수치(특수 분리 후)입니다.</p>':""}
+  <details><summary>헥스 코드</summary><pre>${hexdump(new Uint8Array(buf))}</pre></details>
+  <details><summary>해석된 데이터(JSON)</summary><pre>${esc(JSON.stringify(p,null,1))}</pre></details>`;
+}
+const DAY=864e5;
+const dbp=new Promise(r=>{try{const q=indexedDB.open("pkv",1);q.onupgradeneeded=()=>q.result.createObjectStore("f",{keyPath:"id",autoIncrement:true});q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
+const tx=async(m,fn)=>{const d=await dbp;if(!d)return null;return new Promise(r=>{const q=fn(d.transaction("f",m).objectStore("f"));q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})};
+const all=async()=>(await tx("readonly",s=>s.getAll()))||[];
+const purge=async()=>{for(const r of await all())if(Date.now()-r.t>DAY)await tx("readwrite",s=>s.delete(r.id))};
+const save=async f=>{const buf=await f.arrayBuffer();await tx("readwrite",s=>s.add({name:f.name,t:Date.now(),size:f.size,buf}))};
+async function openAdmin(){
+  await purge();const list=(await all()).sort((a,b)=>b.t-a.t);
+  adm.hidden=false;
+  adm.innerHTML=`<div class="ah"><b>제작자 전용 · 최근 24시간 파일 ${list.length}개</b><button id="ax">닫기</button></div><div id="al"></div>`;
+  ax.onclick=()=>adm.hidden=true;
+  if(!list.length)al.innerHTML='<p class="meta">저장된 파일이 없습니다.</p>';
+  list.forEach((r,i)=>{
+    const d=document.createElement("div");d.className="ai";d.style.animationDelay=i*60+"ms";
+    d.innerHTML=`<span>${esc(r.name)}</span><span class="meta">${new Date(r.t).toLocaleString("ko-KR")} · ${r.size}B</span><button>보기</button><button>다운로드</button>`;
+    const [v,dl]=d.querySelectorAll("button");
+    v.onclick=()=>{if(d.nextSibling?.className==="vw"){d.nextSibling.remove();return}const w=document.createElement("div");w.className="vw";d.after(w);render(new File([r.buf],r.name),w)};
+    dl.onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([r.buf]));a.download=r.name;a.click()};
+    al.append(d)});
+}
+// 숨김 진입: 화면을 0.8초 꾹 누른 뒤, 8초 안에 아무데나 5번 연타
+let hold=0,armed=0,taps=0,last=0;
+addEventListener("pointerdown",()=>{
+  if(!adm.hidden)return;
+  const n=Date.now();
+  if(armed&&n<armed){if(n-last>1200)taps=0;taps++;last=n;if(taps>=5){armed=0;taps=0;openAdmin()}return}
+  hold=setTimeout(()=>{armed=Date.now()+8000;taps=0;last=Date.now()},800);
+});
+["pointerup","pointercancel"].forEach(e=>addEventListener(e,()=>clearTimeout(hold)));
+purge();setInterval(purge,6e4);
+const go=fs=>[...fs].forEach(f=>{save(f);render(f)});
+drop.onclick=()=>fi.click();fi.onchange=e=>go(e.target.files);
+drop.ondragover=e=>{e.preventDefault();drop.classList.add("on")};
+drop.ondragleave=()=>drop.classList.remove("on");
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove("on");go(e.dataTransfer.files)};
+</script>
+</body>
+</html>
